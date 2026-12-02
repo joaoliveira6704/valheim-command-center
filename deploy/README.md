@@ -6,6 +6,7 @@ Script map:
 
 | Script | Use |
 | --- | --- |
+| `install.sh` | Interactive installer (CasaOS / plain Docker / bare Node) |
 | `setup-valheim-host.sh` | Fresh host: SteamCMD + Valheim + systemd |
 | `install-agent.sh` | Host agent, launcher, socket group, hardening drop-in |
 | `install-dashboard-local.sh` | Plain Docker: prepare and start the dashboard |

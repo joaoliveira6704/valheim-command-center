@@ -31,20 +31,28 @@ cleanup() { [[ -n "$TMP" && -d "$TMP" ]] && rm -rf "$TMP"; }
 trap cleanup EXIT
 
 echo "==> Checking prerequisites"
+MACHINE="$(uname -m)"
+case "$MACHINE" in
+  x86_64|amd64) ;;
+  *)
+    fail "Valheim's dedicated server requires an x86_64 host (found ${MACHINE}); ARM/box64 is not supported by this kit"
+    ;;
+esac
 if command -v apt-get >/dev/null 2>&1; then
-  MISSING=()
-  for cmd in curl tar unzip python3 runuser; do
-    command -v "$cmd" >/dev/null 2>&1 || MISSING+=("$cmd")
-  done
-  if ((${#MISSING[@]})); then
-    apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-      curl ca-certificates tar unzip python3 util-linux lib32gcc-s1
-  fi
+  # SteamCMD's bootstrap binary is 32-bit, so these are required even when
+  # curl/tar/python3 are already installed.
+  dpkg --add-architecture i386
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+    curl ca-certificates tar unzip python3 util-linux \
+    lib32gcc-s1 lib32stdc++6
 fi
 for cmd in curl tar python3 runuser; do
   command -v "$cmd" >/dev/null 2>&1 || fail "$cmd is required"
 done
+if [[ -x "$STEAMCMD" ]] && ldd "$STEAMCMD_DIR/linux32/steamcmd" 2>/dev/null | grep -q 'not found'; then
+  fail "SteamCMD is missing 32-bit libraries; install lib32gcc-s1 lib32stdc++6 (i386) and re-run"
+fi
 
 echo "==> Creating the ${VALHEIM_USER} account and directories"
 if ! id -u "$VALHEIM_USER" >/dev/null 2>&1; then

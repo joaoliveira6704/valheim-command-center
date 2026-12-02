@@ -31,6 +31,7 @@ socket, never exposes RCON or the map, and clients install **no mods**.
 | --- | --- |
 | `agent/agent.py` | Dependency-free Python root agent; Unix socket only, no network listener |
 | `dashboard/` | React/Vite dashboard source, Node API server, and prebuilt `dist/` |
+| `deploy/install.sh` | Interactive installer for CasaOS, plain Docker, or bare Node |
 | `deploy/setup-valheim-host.sh` | Fresh-host bootstrap: SteamCMD + Valheim 896660 + systemd |
 | `deploy/install-agent.sh` | Installs agent, launcher, socket group, hardening drop-in |
 | `deploy/casaos-compose.yml` | CasaOS app definition |
@@ -110,6 +111,28 @@ Optional plugins run **inside the dedicated server**:
 
 Run these **on the Valheim host**, as a user with sudo.
 
+### Fast path: interactive installer
+
+If the kit is already on the host, the fastest path is:
+
+```bash
+cd /opt/valheim-command-center        # or /DATA/AppData/valheim-command-center
+sudo bash deploy/install.sh
+```
+
+It checks the host (x86_64, 32-bit SteamCMD libs), offers to bootstrap Valheim
+if it is missing, installs the host agent, and lets you choose **CasaOS**,
+**plain Docker**, or **bare Node**. The manual steps below do the same thing
+one at a time.
+
+Non-interactive examples:
+
+```bash
+sudo bash deploy/install.sh --casaos --yes
+sudo bash deploy/install.sh --docker --port 8080 --gid 1000 --tz UTC
+sudo bash deploy/install.sh --node --yes
+```
+
 ### 1. Put this folder on the host
 
 From your Mac/workstation:
@@ -162,13 +185,17 @@ sudo DASHBOARD_GID=1234 bash /opt/valheim-command-center/deploy/install-agent.sh
 
 #### A. CasaOS
 
-Copy the kit to `/DATA/AppData/valheim-command-center`, then import:
+The compose file mounts `<kit>/app` as `/app`, so prepare that bundle first —
+`sudo bash deploy/install.sh` does it for you. To do it by hand, see
+[`docs/CASAOS.md`](docs/CASAOS.md), then import the generated compose file:
 
 ```
-/DATA/AppData/valheim-command-center/deploy/casaos-compose.yml
+/DATA/AppData/valheim-command-center/deploy/casaos-compose.local.yml
 ```
 
-CasaOS will publish port `8080` on the LAN. Keep it behind your LAN firewall.
+or the stock `deploy/casaos-compose.yml` if you kept the default paths, GID,
+port and timezone. CasaOS will publish port `8080` on the LAN. Keep it behind
+your LAN firewall.
 
 #### B. Plain Docker, no CasaOS
 

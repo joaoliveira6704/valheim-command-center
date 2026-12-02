@@ -5,6 +5,16 @@ The same container runs with ordinary Docker Compose. See the
 
 ## Install
 
+The interactive installer covers this mode end to end:
+
+```bash
+cd /opt/valheim-command-center
+sudo bash deploy/install.sh
+# choose "2) Standalone Docker"
+```
+
+Or do the steps manually:
+
 ```bash
 cd /opt/valheim-command-center
 sudo bash deploy/install-agent.sh          # if not done already

@@ -108,3 +108,25 @@ Never make `/etc/valheim` world-readable.
 
 Either use `sudo docker compose ...` or add your user to the `docker` group
 knowingly. That group is effectively root-equivalent. CasaOS avoids this need.
+
+## SteamCMD: “cannot execute: required file not found”
+
+The SteamCMD bootstrap is a 32-bit binary. Install the 32-bit runtime:
+
+```bash
+sudo dpkg --add-architecture i386
+sudo apt-get update
+sudo apt-get install -y lib32gcc-s1 lib32stdc++6
+ldd /home/valheim/steamcmd/linux32/steamcmd | grep 'not found' || echo "libs OK"
+```
+
+Then re-run `sudo bash deploy/setup-valheim-host.sh` (or
+`sudo bash deploy/install.sh`). If the host is not `x86_64`, Valheim's server
+cannot run natively — check with `uname -m`.
+
+## Container crash-loops: “Cannot find module '/app/server/server.mjs'”
+
+The compose file mounts `<kit>/app` as `/app`, but that bundle is generated. Run
+the installer (`sudo bash deploy/install.sh`) or follow the manual app-bundle
+step in [`CASAOS.md`](CASAOS.md). Do not import the compose file against a kit
+that has no `app/server/server.mjs`.

@@ -5,6 +5,18 @@ kit at `/srv/valheim-kit` and the runtime at `/opt/valheim-command-center`.
 
 See the [screenshot tour](SCREENSHOTS.md) for the UI.
 
+## Fast path
+
+```bash
+cd /srv/valheim-kit
+sudo bash deploy/install.sh
+# choose "3) Standalone, no Docker"
+```
+
+The installer installs Node 22 if needed, creates the `vcc` user, writes the
+systemd unit with the correct socket group, and health-checks the dashboard.
+The manual steps below are the same thing.
+
 ## 1. Put the kit on the host
 
 ```bash
