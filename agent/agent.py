@@ -53,6 +53,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "start_script": "/usr/local/bin/valheim-start",
     "steam_update_script": "/usr/local/bin/valheim-steam-update",
     "steamcmd": "/home/valheim/steamcmd/steamcmd.sh",
+    "version_file": "/etc/valheim/version.json",
+    "installed_version_file": "/etc/valheim/installed-version.json",
+    "version_catalog": "/opt/valheim-agent/valheim-versions.json",
+    "version_local_catalog": os.path.join(STATE_DIR, "versions.local.json"),
+    "app_id": "896660",
+    "linux_depot": "896661",
     "backup_dir": "/home/valheim/backups/dashboard",
     "rcon_host": "127.0.0.1",
     "rcon_port": 2460,
@@ -137,6 +143,59 @@ def parse_int(value: Any, default: int) -> int:
         return int(str(value).strip())
     except (TypeError, ValueError):
         return default
+
+
+VDF_TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"|([{}])')
+
+
+def parse_vdf(text: str) -> dict[str, Any]:
+    """Parse the subset of Valve KeyValues used by SteamCMD app info.
+
+    SteamCMD's ``+app_info_print`` and Steam's ``appmanifest_*.acf`` files are
+    KeyValues text: quoted keys and values, nested braces, no arrays. That is
+    all this parser needs, which keeps the agent dependency-free.
+    """
+    tokens: list[str] = []
+    for match in VDF_TOKEN.finditer(text):
+        if match.group(1) is not None:
+            tokens.append(match.group(1).replace('\\"', '"').replace("\\\\", "\\"))
+        else:
+            tokens.append(match.group(2))
+
+    root: dict[str, Any] = {}
+    stack: list[dict[str, Any]] = [root]
+    key: str | None = None
+    for token in tokens:
+        if token == "{":
+            child: dict[str, Any] = {}
+            if key is not None:
+                stack[-1][key] = child
+            stack.append(child)
+            key = None
+        elif token == "}":
+            if len(stack) > 1:
+                stack.pop()
+            key = None
+        elif key is None:
+            key = token
+        else:
+            stack[-1][key] = token
+            key = None
+    return root
+
+
+def parse_app_info(text: str, app_id: str) -> dict[str, Any]:
+    """Return the app block from ``steamcmd +app_info_print`` output."""
+    anchor = f'"{app_id}"'
+    start = text.find(anchor)
+    while start != -1:
+        parsed = parse_vdf(text[start:])
+        app = parsed.get(app_id)
+        if isinstance(app, dict):
+            return app
+        start = text.find(anchor, start + 1)
+    return {}
+
 
 
 def unquote_env(value: str) -> str:
@@ -1791,24 +1850,215 @@ class Agent:
             try:
                 with open(path, "r", encoding="utf-8", errors="replace") as handle:
                     content = handle.read()
-                matches = re.findall(r'"buildid"\s+"(\d+)"', content)
-                if matches:
-                    return matches[-1]
             except OSError:
                 continue
+            app = parse_vdf(content).get("AppState")
+            if isinstance(app, dict) and app.get("buildid"):
+                return str(app["buildid"])
+            matches = re.findall(r'"buildid"\s+"(\d+)"', content)
+            if matches:
+                return str(matches[-1])
         return None
+
+    def _installed_build(self) -> str | None:
+        pin = self._read_version_pin()
+        if pin.get("channel") == "manifest":
+            marker = self._read_installed_marker()
+            if marker.get("build"):
+                return str(marker["build"])
+        return self.local_build()
+
+    def installed_manifest(self) -> str | None:
+        pin = self._read_version_pin()
+        if pin.get("channel") == "manifest":
+            marker = self._read_installed_marker()
+            if marker.get("manifest"):
+                return str(marker["manifest"])
+        depot = str(self.config.get("linux_depot", "896661"))
+        for path in self._manifest_paths():
+            try:
+                with open(path, "r", encoding="utf-8", errors="replace") as handle:
+                    content = handle.read()
+            except OSError:
+                continue
+            app = parse_vdf(content).get("AppState")
+            if isinstance(app, dict):
+                depots = app.get("InstalledDepots")
+                if isinstance(depots, dict):
+                    entry = depots.get(depot)
+                    if isinstance(entry, dict) and entry.get("manifest"):
+                        return str(entry["manifest"])
+            scoped = re.search(rf'"{re.escape(depot)}"\s*\{{[\s\S]{{0,600}}?"manifest"\s*"(\d+)"', content)
+            if scoped:
+                return str(scoped.group(1))
+        return None
+
+    def _read_version_pin(self) -> dict[str, Any]:
+        default = {"channel": "latest", "branch": None, "manifest": None, "version": None, "build": None, "password": None}
+        path = str(self.config.get("version_file"))
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                data = json.load(handle)
+        except (OSError, ValueError):
+            return default
+        if not isinstance(data, dict) or data.get("channel") not in {"latest", "branch", "manifest"}:
+            return default
+        result = dict(default)
+        for key in ("channel", "branch", "manifest", "version", "build", "password", "updatedAt", "updatedBy"):
+            if key in data:
+                result[key] = data.get(key)
+        return result
+
+    def _write_version_pin(self, data: dict[str, Any], updated_by: str = "dashboard") -> None:
+        path = str(self.config.get("version_file"))
+        payload: dict[str, Any] = {
+            "channel": data.get("channel") or "latest",
+            "branch": data.get("branch") or None,
+            "manifest": data.get("manifest") or None,
+            "version": data.get("version") or None,
+            "build": data.get("build") or None,
+            "updatedAt": now_iso(),
+            "updatedBy": updated_by,
+        }
+        if data.get("password"):
+            payload["password"] = str(data["password"])
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2)
+            handle.write("\n")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+
+    def _read_installed_marker(self) -> dict[str, Any]:
+        path = str(self.config.get("installed_version_file"))
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                data = json.load(handle)
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _version_catalog(self) -> dict[str, Any]:
+        catalog: dict[str, Any] = {"versions": [], "branches": {}}
+        for path in (self.config.get("version_catalog"), self.config.get("version_local_catalog")):
+            if not path:
+                continue
+            try:
+                with open(str(path), "r", encoding="utf-8") as handle:
+                    data = json.load(handle)
+            except (OSError, ValueError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            versions = data.get("versions")
+            if isinstance(versions, list):
+                for entry in versions:
+                    if isinstance(entry, dict) and entry.get("manifest"):
+                        catalog["versions"].append(entry)
+            branches = data.get("branches")
+            if isinstance(branches, dict):
+                for name, label in branches.items():
+                    catalog["branches"][str(name)] = str(label)
+        by_manifest: dict[str, dict[str, Any]] = {}
+        for entry in catalog["versions"]:
+            by_manifest[str(entry["manifest"])] = entry
+        catalog["versions"] = list(by_manifest.values())
+        return catalog
+
+    def _remember_version(self, entry: dict[str, Any]) -> None:
+        if not entry.get("manifest"):
+            return
+        path = str(self.config.get("version_local_catalog"))
+        data: dict[str, Any] = {"versions": []}
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                loaded = json.load(handle)
+            if isinstance(loaded, dict):
+                data = loaded
+        except (OSError, ValueError):
+            pass
+        versions = [item for item in data.get("versions") or [] if isinstance(item, dict)]
+        versions = [item for item in versions if str(item.get("manifest")) != str(entry["manifest"])]
+        versions.append(entry)
+        data["versions"] = versions
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=2)
+            handle.write("\n")
+        os.replace(tmp, path)
+
+    @staticmethod
+    def _label_for_manifest(manifest: Any, catalog: dict[str, Any]) -> str | None:
+        if not manifest:
+            return None
+        for entry in catalog.get("versions") or []:
+            if str(entry.get("manifest")) == str(manifest):
+                version = str(entry.get("version") or "").strip()
+                return version or None
+        return None
+
+    @staticmethod
+    def _cached_branches(cached: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        branches = cached.get("branches")
+        if not isinstance(branches, dict):
+            return {}
+        return {str(name): info for name, info in branches.items() if isinstance(info, dict)}
+
+    def _branches_from_app_info(self, app: dict[str, Any], depot: str) -> dict[str, dict[str, Any]]:
+        depots = app.get("depots")
+        depot_info = depots.get(depot) if isinstance(depots, dict) and isinstance(depots.get(depot), dict) else {}
+        manifests = depot_info.get("manifests")
+        manifests = manifests if isinstance(manifests, dict) else {}
+        meta = app.get("branches")
+        meta = meta if isinstance(meta, dict) else {}
+        branches: dict[str, dict[str, Any]] = {}
+        for name in sorted(set(manifests) | set(meta)):
+            if not isinstance(name, str):
+                continue
+            info = meta.get(name) if isinstance(meta.get(name), dict) else {}
+            manifest_info = manifests.get(name) if isinstance(manifests.get(name), dict) else {}
+            manifest = manifest_info.get("gid")
+            if not manifest and name == "public":
+                alt = manifests.get("default")
+                manifest = alt.get("gid") if isinstance(alt, dict) else None
+            if not manifest and name == "default":
+                alt = manifests.get("public")
+                manifest = alt.get("gid") if isinstance(alt, dict) else None
+            branches[name] = {
+                "build": str(info.get("buildid")) if info.get("buildid") else None,
+                "manifest": str(manifest) if manifest else None,
+                "description": str(info.get("description") or ""),
+                "timeUpdated": str(info.get("timeupdated")) if info.get("timeupdated") else None,
+                "passwordRequired": str(info.get("pwdrequired") or "0") == "1",
+            }
+        return branches
 
     def update_info(self) -> dict[str, Any]:
         cached = self._load_update_cache()
-        current = self.local_build()
+        pin = self._read_version_pin()
+        current = self._installed_build()
         latest = cached.get("latestBuild")
+        pinned = pin.get("channel") != "latest"
+        version = pin.get("version") if pinned else None
+        installed_manifest = self.installed_manifest()
+        if not version:
+            version = self._label_for_manifest(installed_manifest, self._version_catalog())
+        branches = self._cached_branches(cached)
+        latest_branch = branches.get("default") or branches.get("public") or {}
         return {
             "currentBuild": current,
             "latestBuild": latest,
-            "updateAvailable": bool(current and latest and str(current) != str(latest)),
+            "updateAvailable": bool(not pinned and current and latest and str(current) != str(latest)),
             "lastChecked": cached.get("lastChecked"),
-            "branch": cached.get("branch", "public"),
+            "branch": pin.get("branch") or cached.get("branch", "public"),
             "error": cached.get("error"),
+            "channel": pin.get("channel"),
+            "pinned": pinned,
+            "version": version,
+            "installedManifest": installed_manifest,
+            "latestManifest": latest_branch.get("manifest"),
         }
 
     def check_update(self) -> dict[str, Any]:
@@ -1816,29 +2066,276 @@ class Agent:
         if not os.path.exists(steamcmd):
             raise AgentError(500, f"SteamCMD not found at {steamcmd}", "steamcmd_missing")
         user = str(self.config.get("valheim_user", "valheim"))
+        app_id = str(self.config.get("app_id", "896660"))
+        depot = str(self.config.get("linux_depot", "896661"))
         result = run_command(
-            [steamcmd, "+login", "anonymous", "+app_info_print", "896660", "+quit"],
+            [steamcmd, "+login", "anonymous", "+app_info_print", app_id, "+quit"],
             timeout=180,
             user=user,
         )
         output = (result.stdout or "") + "\n" + (result.stderr or "")
         if result.returncode != 0 and "buildid" not in output.lower():
             raise AgentError(500, (result.stderr or result.stdout or "SteamCMD update check failed").strip()[-800:], "update_check_failed")
-        matches = re.findall(r'"buildid"\s+"(\d+)"', output)
-        latest = matches[-1] if matches else None
-        branch_match = re.findall(r'"branch"\s+"([^"]+)"', output)
-        branch = branch_match[-1] if branch_match else "public"
+        app = parse_app_info(output, app_id)
+        branches = self._branches_from_app_info(app, depot)
+        default = branches.get("default") or branches.get("public") or {}
+        latest = default.get("build")
+        if not branches or not latest:
+            matches = re.findall(r'"buildid"\s+"(\d+)"', output)
+            latest = matches[-1] if matches else latest
+            if latest and not branches:
+                branches = {"default": {"build": latest, "manifest": None, "description": "", "timeUpdated": None, "passwordRequired": False}}
         data = {
             "latestBuild": latest,
+            "branches": branches,
             "lastChecked": now_iso(),
-            "branch": branch,
+            "branch": "public",
             "error": None if latest else "SteamCMD did not return a build id",
         }
         self._save_update_cache(data)
         self._audit("update.check", f"Latest build: {latest or 'unknown'}", bool(latest))
         return self.update_info()
 
+    def version_info(self, refresh: bool = False) -> dict[str, Any]:
+        cached = self._load_update_cache()
+        if refresh or not self._cached_branches(cached):
+            try:
+                self.check_update()
+                cached = self._load_update_cache()
+            except AgentError as exc:
+                log(f"version check failed: {exc.message}")
+        branches = self._cached_branches(cached)
+        catalog = self._version_catalog()
+        pin = self._read_version_pin()
+        installed_manifest = self.installed_manifest()
+        installed_build = self._installed_build()
+        latest_info = branches.get("default") or branches.get("public") or {}
+
+        def version_for(manifest: Any) -> str | None:
+            return self._label_for_manifest(manifest, catalog)
+
+        def is_current(option: dict[str, Any]) -> bool:
+            if option["channel"] == "latest":
+                return pin.get("channel") == "latest"
+            if option["channel"] == "branch":
+                return pin.get("channel") == "branch" and str(pin.get("branch") or "") == str(option.get("branch") or "")
+            return pin.get("channel") == "manifest" and str(pin.get("manifest") or "") == str(option.get("manifest") or "")
+
+        options: list[dict[str, Any]] = []
+        latest_option: dict[str, Any] = {
+            "id": "latest",
+            "channel": "latest",
+            "label": "Latest stable",
+            "version": version_for(latest_info.get("manifest")),
+            "build": latest_info.get("build"),
+            "manifest": latest_info.get("manifest"),
+            "note": "SteamCMD -beta default",
+        }
+        latest_option["current"] = is_current(latest_option)
+        options.append(latest_option)
+
+        branch_options: list[dict[str, Any]] = []
+        for name in sorted(branches):
+            if name in {"default", "public"}:
+                continue
+            info = branches[name]
+            version = version_for(info.get("manifest"))
+            friendly = catalog.get("branches", {}).get(name) or info.get("description") or name
+            label = f"{version} — {friendly}" if version else friendly
+            option: dict[str, Any] = {
+                "id": f"branch:{name}",
+                "channel": "branch",
+                "branch": name,
+                "label": label,
+                "version": version,
+                "build": info.get("build"),
+                "manifest": info.get("manifest"),
+                "note": friendly,
+                "passwordRequired": bool(info.get("passwordRequired")),
+            }
+            option["current"] = is_current(option)
+            branch_options.append(option)
+        branch_options.sort(key=lambda item: (item.get("version") is None, str(item.get("version") or ""), item["label"]))
+        options.extend(branch_options)
+
+        represented = {str(latest_info.get("manifest") or "")}
+        for info in branches.values():
+            represented.add(str(info.get("manifest") or ""))
+        extras = [entry for entry in catalog.get("versions") or [] if str(entry.get("manifest") or "") not in represented]
+        extras.sort(key=lambda entry: str(entry.get("released") or ""), reverse=True)
+        for entry in extras:
+            option = {
+                "id": f"manifest:{entry['manifest']}",
+                "channel": "manifest",
+                "label": f"{entry.get('version')} — pinned build" if entry.get("version") else f"Build {entry['manifest']}",
+                "version": entry.get("version"),
+                "build": entry.get("build"),
+                "manifest": str(entry["manifest"]),
+                "note": entry.get("note") or "",
+            }
+            option["current"] = is_current(option)
+            options.append(option)
+
+        installed_version = pin.get("version") if pin.get("channel") in {"branch", "manifest"} else None
+        installed_version = installed_version or version_for(installed_manifest)
+        installed_label = installed_version or (f"build {installed_build}" if installed_build else "unknown")
+        return {
+            "pinned": pin.get("channel") != "latest",
+            "channel": pin.get("channel"),
+            "branch": pin.get("branch"),
+            "manifest": pin.get("manifest"),
+            "version": installed_version,
+            "build": installed_build,
+            "label": installed_label,
+            "installed": {
+                "version": installed_version,
+                "build": installed_build,
+                "manifest": installed_manifest,
+                "channel": pin.get("channel"),
+                "branch": pin.get("branch"),
+            },
+            "latest": {
+                "version": version_for(latest_info.get("manifest")),
+                "build": latest_info.get("build"),
+                "manifest": latest_info.get("manifest"),
+            },
+            "options": options,
+            "lastChecked": cached.get("lastChecked"),
+            "error": cached.get("error"),
+        }
+
+    def apply_version(self, body: dict[str, Any]) -> dict[str, Any]:
+        channel = str(body.get("channel") or "").strip()
+        if channel not in {"latest", "branch", "manifest"}:
+            raise AgentError(400, "channel must be latest, branch or manifest", "invalid_version")
+        cached = self._load_update_cache()
+        branches = self._cached_branches(cached)
+        if channel in {"latest", "branch"} and not branches:
+            try:
+                self.check_update()
+                branches = self._cached_branches(self._load_update_cache())
+            except AgentError as exc:
+                raise AgentError(503, f"Could not read Steam branches: {exc.message}", "version_check_failed") from exc
+        catalog = self._version_catalog()
+        pin = self._read_version_pin()
+        previous = dict(pin)
+        password = str(body.get("password") or "").strip() or None
+
+        if channel == "latest":
+            info = branches.get("default") or branches.get("public") or {}
+            target = {
+                "channel": "latest",
+                "branch": None,
+                "manifest": None,
+                "version": self._label_for_manifest(info.get("manifest"), catalog),
+                "build": info.get("build"),
+            }
+            label = target["version"] or "latest stable"
+        elif channel == "branch":
+            branch = str(body.get("branch") or "").strip()
+            if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", branch):
+                raise AgentError(400, "Invalid branch name", "invalid_branch")
+            info = branches.get(branch)
+            if not info:
+                raise AgentError(400, f"Steam branch '{branch}' is not available", "unknown_branch")
+            if info.get("passwordRequired") and not password:
+                raise AgentError(400, f"Steam branch '{branch}' requires a password", "branch_password_required")
+            target = {
+                "channel": "branch",
+                "branch": branch,
+                "manifest": info.get("manifest"),
+                "password": password if info.get("passwordRequired") else None,
+                "version": self._label_for_manifest(info.get("manifest"), catalog),
+                "build": info.get("build"),
+            }
+            label = target["version"] or f"{branch} ({info.get('build') or 'unknown build'})"
+        else:
+            manifest = str(body.get("manifest") or "").strip()
+            if not re.fullmatch(r"\d{10,20}", manifest):
+                raise AgentError(400, "Manifest must be a numeric Steam manifest id", "invalid_manifest")
+            entry = next((item for item in catalog.get("versions") or [] if str(item.get("manifest")) == manifest), None)
+            requested = str(body.get("version") or "").strip()
+            if requested and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._+-]{0,39}", requested):
+                raise AgentError(400, "Version label contains unsupported characters", "invalid_version_label")
+            version_label = requested or (str(entry.get("version")) if entry and entry.get("version") else None)
+            target = {
+                "channel": "manifest",
+                "branch": None,
+                "manifest": manifest,
+                "version": version_label,
+                "build": str(entry.get("build")) if entry and entry.get("build") else None,
+            }
+            label = version_label or f"build {manifest}"
+
+        if (
+            pin.get("channel") == target["channel"]
+            and (pin.get("branch") or None) == (target.get("branch") or None)
+            and (pin.get("manifest") or None) == (target.get("manifest") or None)
+            and (pin.get("password") or None) == (target.get("password") or None)
+        ):
+            marker = self._read_installed_marker()
+            if channel == "manifest" and marker.get("manifest") == target.get("manifest"):
+                return {"ok": True, "message": f"Server is already on {label}.", "version": self.version_info()}
+            if channel in {"latest", "branch"} and target.get("build") and str(self.local_build() or "") == str(target["build"]):
+                return {"ok": True, "message": f"Server is already on {label}.", "version": self.version_info()}
+
+        if channel == "manifest":
+            self._remember_version({
+                "version": target.get("version") or f"Build {target['manifest']}",
+                "manifest": target["manifest"],
+                "build": target.get("build"),
+                "note": "Pinned from the dashboard.",
+            })
+
+        self.stop_service()
+        try:
+            self.create_backup(f"Before switching to {label}", "pre-version", skip_save=True)
+        except AgentError as exc:
+            log(f"pre-version backup failed: {exc.message}")
+
+        try:
+            self._write_version_pin(target)
+            steam_update = str(self.config.get("steam_update_script"))
+            if not os.access(steam_update, os.X_OK):
+                raise AgentError(500, f"{steam_update} is missing or not executable", "steamcmd_missing")
+            result = run_command([steam_update], timeout=3600)
+            if result.returncode != 0:
+                detail = (result.stderr or result.stdout or "SteamCMD version change failed").strip()[-1200:]
+                raise AgentError(500, detail, "version_change_failed")
+            with self.cache_lock:
+                self._cache.pop("rcon_health", None)
+            self.start_service()
+            current = self.installed_manifest()
+            self._audit("version.apply", f"Switched to {label}" + (f" (manifest {current})" if current else ""), True)
+            return {
+                "ok": True,
+                "message": f"Server switched to {label} and restarted.",
+                "version": self.version_info(),
+            }
+        except Exception as exc:
+            self._audit("version.apply", str(exc), False)
+            try:
+                self._write_version_pin(previous, updated_by="rollback")
+            except OSError:
+                log("could not restore the previous version pin")
+            try:
+                self.start_service()
+            except AgentError:
+                pass
+            if isinstance(exc, AgentError):
+                raise
+            raise AgentError(500, f"Version change failed: {exc}", "version_change_failed") from exc
+
+
     def apply_update(self) -> dict[str, Any]:
+        pin = self._read_version_pin()
+        if pin.get("channel") != "latest":
+            label = pin.get("version") or pin.get("branch") or pin.get("manifest") or "a pinned build"
+            raise AgentError(
+                409,
+                f"The server is pinned to {label}. Return to latest stable before applying updates.",
+                "version_pinned",
+            )
         cfg = self.get_config()
         user = str(self.config.get("valheim_user", "valheim"))
         server_dir = str(self.config.get("server_dir"))
@@ -1851,7 +2348,8 @@ class Agent:
             log(f"pre-update backup failed: {exc.message}")
         try:
             if os.path.exists(steam_update):
-                result = run_command([steam_update], timeout=1800, user=user)
+                # Run as root: the script drops to the valheim user itself.
+                result = run_command([steam_update], timeout=1800)
             elif os.path.exists(steamcmd):
                 result = run_command(
                     [steamcmd, "+force_install_dir", server_dir, "+login", "anonymous", "+app_update", "896660", "validate", "+quit"],
@@ -2221,6 +2719,14 @@ class AgentHandler(BaseHTTPRequestHandler):
             if method == "POST" and path == "/rcon":
                 body = self._read_json()
                 self._send_json(200, self.agent.rcon_command(str(body.get("command") or "")))
+                return
+            if method == "GET" and path == "/versions":
+                refresh = query.get("refresh", ["0"])[0].lower() in {"1", "true", "yes"}
+                self._send_json(200, {"version": self.agent.version_info(refresh=refresh)})
+                return
+            if method == "POST" and path == "/versions/apply":
+                body = self._read_json()
+                self._send_json(200, self.agent.apply_version(body))
                 return
             if method == "GET" and path == "/updates":
                 self._send_json(200, {"update": self.agent.update_info()})

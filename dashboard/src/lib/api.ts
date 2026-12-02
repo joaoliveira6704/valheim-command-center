@@ -11,9 +11,11 @@ import type {
   PlayersResponse,
   ServerConfig,
   Settings,
+  ServerVersion,
   Status,
   TotpStart,
   UpdateInfo,
+  VersionApplyRequest,
 } from '../types'
 
 export class ApiError extends Error {
@@ -131,6 +133,14 @@ export const api = {
   updates: () => request<{ update: UpdateInfo }>('/api/updates'),
   checkUpdates: () => request<{ update: UpdateInfo }>('/api/updates/check', { method: 'POST' }),
   applyUpdate: () => request<{ ok: boolean; message?: string }>('/api/updates/apply', { method: 'POST' }),
+
+  versions: (refresh = false) =>
+    request<{ version: ServerVersion }>(`/api/versions${refresh ? '?refresh=1' : ''}`),
+  applyVersion: (body: VersionApplyRequest) =>
+    request<{ ok: boolean; message?: string; version: ServerVersion }>('/api/versions/apply', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
 
   audit: (limit = 80) => request<{ entries: AuditEntry[] }>(`/api/audit?limit=${limit}`),
   settings: () => request<{ settings: Settings }>('/api/settings'),

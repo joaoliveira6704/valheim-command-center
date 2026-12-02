@@ -29,6 +29,7 @@ ASSUME_YES=0
 INTERACTIVE=1
 DRY_RUN=0
 SKIP_VALHEIM=0
+VALHEIM_VERSION=""
 PURGE=0
 UNINSTALL=0
 REPAIR=0
@@ -54,6 +55,9 @@ Settings (prompted for when omitted):
   --port <port>       Dashboard LAN port (default: 8080)
   --tz <zone>         Container/service timezone (default: host timezone)
   --skip-valheim      Do not offer to bootstrap a missing Valheim server
+  --valheim-version <version>
+                      New server install only: latest, a version from the
+                      catalog (e.g. 1.0.21) or a Steam branch (default_old)
 
 Other:
   --yes               Accept defaults, do not prompt
@@ -110,6 +114,8 @@ parse_args() {
       --yes|-y) ASSUME_YES=1 ;;
       --dry-run) DRY_RUN=1 ;;
       --skip-valheim) SKIP_VALHEIM=1 ;;
+      --valheim-version) [[ $# -ge 2 ]] || die "--valheim-version needs a value"; VALHEIM_VERSION="$2"; shift ;;
+      --valheim-version=*) VALHEIM_VERSION="${1#*=}" ;;
       --gid) [[ $# -ge 2 ]] || die "--gid needs a value"; DASH_GID="$2"; shift ;;
       --gid=*) DASH_GID="${1#*=}" ;;
       --port) [[ $# -ge 2 ]] || die "--port needs a value"; DASH_PORT="$2"; shift ;;
@@ -130,6 +136,7 @@ reenter_as_root() {
   [[ -n "$DASH_GID" ]] && forwarded+=(--gid "$DASH_GID")
   [[ -n "$DASH_PORT" ]] && forwarded+=(--port "$DASH_PORT")
   [[ -n "$CFG_TZ" ]] && forwarded+=(--tz "$CFG_TZ")
+  [[ -n "$VALHEIM_VERSION" ]] && forwarded+=(--valheim-version "$VALHEIM_VERSION")
   exec sudo -- bash "$SCRIPT_PATH" "${forwarded[@]}"
 }
 

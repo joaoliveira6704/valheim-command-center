@@ -73,6 +73,23 @@ if [[ -f "${SCRIPT_DIR}/valheim-steam-update" ]]; then
   note "Installed /usr/local/bin/valheim-steam-update"
 fi
 
+echo "==> Preparing the server version pin"
+install -d -m 0750 -o root -g root /etc/valheim
+if [[ ! -f /etc/valheim/version.json ]]; then
+  python3 - <<'PY'
+import json
+
+path = "/etc/valheim/version.json"
+with open(path, "w", encoding="utf-8") as handle:
+    json.dump({"channel": "latest"}, handle, indent=2)
+    handle.write("\n")
+PY
+  chmod 600 /etc/valheim/version.json
+  note "Created /etc/valheim/version.json (latest stable)"
+else
+  note "Keeping the existing /etc/valheim/version.json"
+fi
+
 echo "==> Completing /etc/valheim/server.env defaults"
 ensure_env() {
   local key="$1" value="$2"
@@ -153,6 +170,12 @@ config = {
     "start_script": "/usr/local/bin/valheim-start",
     "steam_update_script": "/usr/local/bin/valheim-steam-update",
     "steamcmd": "/home/valheim/steamcmd/steamcmd.sh",
+    "version_file": "/etc/valheim/version.json",
+    "installed_version_file": "/etc/valheim/installed-version.json",
+    "version_catalog": "/opt/valheim-agent/valheim-versions.json",
+    "version_local_catalog": "/var/lib/valheim-agent/versions.local.json",
+    "app_id": "896660",
+    "linux_depot": "896661",
     "backup_dir": "/home/valheim/backups/dashboard",
     "rcon_host": "127.0.0.1",
     "rcon_port": 2460,
@@ -175,6 +198,8 @@ PY
 
 echo "==> Installing the agent"
 install -m 0755 -o root -g root "${SCRIPT_DIR}/../agent/agent.py" "${APP_DIR}/agent.py"
+install -m 0644 -o root -g root "${SCRIPT_DIR}/../agent/valheim-versions.json" "${APP_DIR}/valheim-versions.json"
+note "Installed the server version catalog"
 cat > "${APP_DIR}/README.txt" <<'EOF'
 Valheim Command Center host agent.
 Managed by /path/to/kit/deploy/install-agent.sh.

@@ -1014,6 +1014,27 @@ async function handleApi(req, res, url) {
     }
   }
 
+  if (pathname === '/api/versions' && method === 'GET') {
+    try {
+      const refresh = url.searchParams.get('refresh') === '1'
+      return sendJson(res, 200, await requireAgent(`/versions${refresh ? '?refresh=1' : ''}`, { timeout: 120000 }))
+    } catch (err) {
+      return agentErrorResponse(req, res, err)
+    }
+  }
+
+  if (pathname === '/api/versions/apply' && method === 'POST') {
+    const body = await readBody(req)
+    try {
+      const result = await requireAgent('/versions/apply', { method: 'POST', body, timeout: 3600000 })
+      appendAudit(req, user, 'version.apply', result?.message || 'Server version changed')
+      return sendJson(res, 200, result)
+    } catch (err) {
+      appendAudit(req, user, 'version.apply', err.message, false)
+      return agentErrorResponse(req, res, err)
+    }
+  }
+
   if (pathname === '/api/updates' && method === 'GET') {
     try {
       return sendJson(res, 200, await requireAgent('/updates'))
@@ -1290,10 +1311,87 @@ function mockMetrics() {
   }
 }
 
+let mockPin = { channel: 'latest', branch: null, manifest: null, version: '1.0.32', build: '20941874' }
+
+const MOCK_VERSIONS = [
+  {
+    id: 'branch:default_old',
+    channel: 'branch',
+    branch: 'default_old',
+    label: '1.0.21 — Previous stable (Switch 2 compatible)',
+    version: '1.0.21',
+    build: '26266951',
+    manifest: '6965848522742639928',
+    note: 'Previous stable (Switch 2 compatible)',
+    passwordRequired: false,
+  },
+  {
+    id: 'branch:default_pre1_0',
+    channel: 'branch',
+    branch: 'default_pre1_0',
+    label: 'Last stable build before 1.0 (0.221.x)',
+    version: null,
+    build: '19000000',
+    manifest: '962159520942340660',
+    note: 'Last stable build before 1.0',
+    passwordRequired: false,
+  },
+]
+
+function mockVersionInfo() {
+  const latest = { version: '1.0.32', build: '20941874', manifest: '4030636686672900410' }
+  return {
+    pinned: mockPin.channel !== 'latest',
+    channel: mockPin.channel,
+    branch: mockPin.branch,
+    manifest: mockPin.manifest,
+    version: mockPin.version,
+    build: mockPin.build,
+    label: mockPin.version || mockPin.build || 'unknown',
+    installed: {
+      version: mockPin.version,
+      build: mockPin.build,
+      manifest: mockPin.manifest,
+      channel: mockPin.channel,
+      branch: mockPin.branch,
+    },
+    latest,
+    options: [
+      { id: 'latest', channel: 'latest', label: 'Latest stable', ...latest, note: 'SteamCMD -beta default', current: mockPin.channel === 'latest' },
+      ...MOCK_VERSIONS.map((option) => ({
+        ...option,
+        current: mockPin.channel === 'branch' && mockPin.branch === option.branch,
+      })),
+    ],
+    lastChecked: new Date(Date.now() - 20 * 60 * 1000).toISOString(),
+    error: null,
+  }
+}
+
+function mockApplyVersion(body) {
+  const channel = body?.channel
+  if (channel === 'branch') {
+    const option = MOCK_VERSIONS.find((item) => item.branch === body?.branch)
+    if (!option) throw new HttpError(400, 'Steam branch is not available', 'unknown_branch')
+    mockPin = { channel: 'branch', branch: option.branch, manifest: option.manifest, version: option.version, build: option.build }
+    return { ok: true, message: `Server switched to ${option.version || option.branch} and restarted.`, version: mockVersionInfo() }
+  }
+  if (channel === 'manifest') {
+    const manifest = String(body?.manifest || '')
+    if (!/^\d{10,20}$/.test(manifest)) throw new HttpError(400, 'Manifest must be a numeric Steam manifest id', 'invalid_manifest')
+    mockPin = { channel: 'manifest', branch: null, manifest, version: body?.version || 'Pinned build', build: mockPin.build }
+    return { ok: true, message: `Server switched to ${mockPin.version} and restarted.`, version: mockVersionInfo() }
+  }
+  mockPin = { channel: 'latest', branch: null, manifest: null, version: '1.0.32', build: '20941874' }
+  return { ok: true, message: 'Server switched to latest stable and restarted.', version: mockVersionInfo() }
+}
+
 async function mockAgentRequest(pathname, method, body) {
   const url = new URL(pathname, 'http://mock')
   if (url.pathname === '/health') return { ok: true, version: '1.0.0-mock', mode: 'mock' }
   if (url.pathname === '/status') return mockStatus()
+  if (url.pathname === '/versions') return { version: mockVersionInfo() }
+  if (url.pathname === '/versions/apply' && method === 'POST') return mockApplyVersion(body)
   if (url.pathname === '/metrics') return mockMetrics()
   if (url.pathname === '/logs') return { entries: mockLogEntries(Number(url.searchParams.get('lines')) || 200) }
   if (url.pathname === '/config' && method === 'GET') return { config: { ...mockConfig } }

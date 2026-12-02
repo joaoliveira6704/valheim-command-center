@@ -124,6 +124,52 @@ Then re-run `sudo bash deploy/setup-valheim-host.sh` (or
 `sudo bash deploy/install.sh`). If the host is not `x86_64`, Valheim's server
 cannot run natively — check with `uname -m`.
 
+## SteamCMD: “Timed out waiting for update to start”
+
+SteamCMD logged in but never queued the app download. Check these in order:
+
+1. **Disk space** on the filesystem holding `/home/valheim`. Valheim needs
+   about 3 GB, and SteamCMD preallocates it before downloading:
+
+   ```bash
+   df -h /home/valheim
+   ```
+
+2. **Ownership of the SteamCMD tree.** It must belong to `valheim`, even if it
+   was installed earlier by root. A root-owned tree makes the client's own
+   self-update fail silently:
+
+   ```bash
+   sudo chown -R valheim:valheim /home/valheim/steamcmd
+   ```
+
+3. **A stale partial download:**
+
+   ```bash
+   sudo rm -rf /home/valheim/server/steamapps/downloading/896660
+   ```
+
+4. **The real reason**, in SteamCMD's own log:
+
+   ```bash
+   sudo tail -60 /home/valheim/Steam/logs/stderr.txt
+   ```
+
+Then retry with the install directory pinned. `+force_install_dir` must come
+before `+login`:
+
+```bash
+sudo -u valheim /home/valheim/steamcmd/steamcmd.sh \
+  +force_install_dir /home/valheim/server \
+  +login anonymous \
+  +app_update 896660 -beta default validate \
+  +quit
+```
+
+The first run of a freshly downloaded SteamCMD self-updates its client and can
+abort the app update; running it again usually succeeds. The kit's scripts do
+all of the above automatically.
+
 ## Container crash-loops: “Cannot find module '/app/server/server.mjs'”
 
 The compose file mounts `<kit>/app` as `/app`, but that bundle is generated. Run

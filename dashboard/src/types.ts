@@ -118,6 +118,61 @@ export interface UpdateInfo {
   branch?: string
   error?: string
   checking?: boolean
+  channel?: 'latest' | 'branch' | 'manifest'
+  pinned?: boolean
+  version?: string
+  installedManifest?: string
+  latestManifest?: string
+}
+
+export type VersionChannel = 'latest' | 'branch' | 'manifest'
+
+export interface VersionOption {
+  id: string
+  channel: VersionChannel
+  label: string
+  version?: string
+  build?: string
+  manifest?: string
+  branch?: string
+  note?: string
+  passwordRequired?: boolean
+  current?: boolean
+}
+
+export interface InstalledVersion {
+  version?: string
+  build?: string
+  manifest?: string
+  channel?: VersionChannel
+  branch?: string
+}
+
+export interface ServerVersion {
+  pinned: boolean
+  channel: VersionChannel
+  branch?: string
+  manifest?: string
+  version?: string
+  build?: string
+  label: string
+  installed: InstalledVersion
+  latest: {
+    version?: string
+    build?: string
+    manifest?: string
+  }
+  options: VersionOption[]
+  lastChecked?: string
+  error?: string
+}
+
+export interface VersionApplyRequest {
+  channel: VersionChannel
+  branch?: string
+  manifest?: string
+  version?: string
+  password?: string
 }
 
 export interface HostInfo {

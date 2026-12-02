@@ -1,0 +1,30 @@
+{
+  "appId": "896660",
+  "depot": "896661",
+  "updatedAt": "2026-12-02",
+  "versions": [
+    {
+      "version": "1.0.32",
+      "build": null,
+      "manifest": "4030636686672900410",
+      "released": "2026-11-30",
+      "note": "Latest stable at the time this catalog was written. SteamDB: https://steamdb.info/depot/896661/manifests/"
+    },
+    {
+      "version": "1.0.21",
+      "build": "26266951",
+      "manifest": "6965848522742639928",
+      "branch": "default_old",
+      "released": "2026-10-28",
+      "note": "Previous stable. Iron Gate keeps this build on the default_old branch for Switch 2 crossplay."
+    }
+  ],
+  "branches": {
+    "default_old": "Previous stable (Switch 2 compatible)",
+    "default_pre1_0": "Last stable build before 1.0 (0.221.x)",
+    "default_preal": "Before Ashlands (0.218.x)",
+    "default_prebw": "Before The Bog Witch (0.219.x)",
+    "default_precta": "Before Call to Arms (0.220.x)",
+    "default_preml": "Before Mistlands (0.217.x)"
+  }
+}
