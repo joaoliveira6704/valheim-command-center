@@ -1,0 +1,24 @@
+[Unit]
+Description=Valheim dedicated server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=valheim
+Group=valheim
+EnvironmentFile=/etc/valheim/server.env
+ExecStartPre=-/usr/local/bin/valheim-steam-update
+ExecStart=/usr/local/bin/valheim-start
+# SIGINT makes Valheim save the world before exiting.
+KillSignal=SIGINT
+TimeoutStartSec=1800
+TimeoutStopSec=120
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectProc=invisible
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

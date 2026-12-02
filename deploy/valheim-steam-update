@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Refresh the Valheim dedicated server through SteamCMD.
+# Called by valheim.service ExecStartPre and by the dashboard Update page.
+set -euo pipefail
+
+STEAMCMD="${STEAMCMD:-/home/valheim/steamcmd/steamcmd.sh}"
+VALHEIM_USER="${VALHEIM_USER:-valheim}"
+
+if [[ ! -x "$STEAMCMD" ]]; then
+  echo "SteamCMD not found at $STEAMCMD" >&2
+  exit 1
+fi
+
+runuser -u "$VALHEIM_USER" -- "$STEAMCMD" \
+  +login anonymous \
+  +app_update 896660 -beta default validate \
+  +quit

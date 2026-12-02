@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="68%">
+      <stop offset="0%" stop-color="#16241d"/>
+      <stop offset="60%" stop-color="#0a100e"/>
+      <stop offset="100%" stop-color="#050807"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="120" y1="80" x2="392" y2="432" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f5dda2"/>
+      <stop offset="0.5" stop-color="#d9b56b"/>
+      <stop offset="1" stop-color="#9f7a35"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="14" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="238" r="160" fill="none" stroke="#d9b56b" stroke-opacity="0.08" stroke-width="2"/>
+  <circle cx="256" cy="238" r="132" fill="none" stroke="#d9b56b" stroke-opacity="0.14" stroke-width="2" stroke-dasharray="4 12"/>
+  <path d="M256 92 402 176v164L256 424 110 340V176L256 92Z" fill="#080d0b" stroke="url(#gold)" stroke-width="5" filter="url(#glow)"/>
+  <path d="M256 144v224" stroke="url(#gold)" stroke-width="10" stroke-linecap="round"/>
+  <path d="M256 188 180 264M256 188l76 76M180 292h152" stroke="url(#gold)" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="256" cy="258" r="16" fill="#f0cf8a"/>
+  <circle cx="256" cy="258" r="30" fill="none" stroke="#d9b56b" stroke-opacity="0.28" stroke-width="2"/>
+</svg>

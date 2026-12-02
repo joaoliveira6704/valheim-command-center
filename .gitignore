@@ -1,0 +1,16 @@
+node_modules/
+dist/.vite/
+*.log
+*.tmp
+.DS_Store
+.env
+.env.*
+!.env.example
+data/
+state.json
+audit.jsonl
+*.tar.gz
+*.bak
+*.bak.*
+__pycache__/
+*.pyc

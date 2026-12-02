@@ -1,0 +1,84 @@
+name: valheim-command-center
+
+services:
+  dashboard:
+    image: node:22-alpine
+    container_name: valheim-command-center
+    restart: unless-stopped
+    command: ["node", "/app/server/server.mjs"]
+    working_dir: /app
+    user: "1000:1000"
+    group_add:
+      - "1000"
+    ports:
+      - "8080:8080"
+    environment:
+      - NODE_ENV=production
+      - PORT=8080
+      - APP_DIR=/app
+      - PUBLIC_DIR=/app/public
+      - DATA_DIR=/data
+      - AGENT_SOCKET=/run/valheim-agent/agent.sock
+      - TZ=Europe/Lisbon
+    volumes:
+      - /DATA/AppData/valheim-command-center/app:/app:ro
+      - /DATA/AppData/valheim-command-center/data:/data
+      - /run/valheim-agent:/run/valheim-agent
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+x-casaos:
+  architectures:
+    - amd64
+  main: dashboard
+  description:
+    en_us: >-
+      A Norse dark-glass command center for your existing bare-metal Valheim
+      server. Start and stop the realm, watch live logs, manage players, tune
+      world settings, create and restore backups, check updates, and audit
+      every action. The dashboard talks to a hardened host agent over a Unix
+      socket; the game server stays on the host and never moves into Docker.
+  tagline:
+    en_us: Your Valheim realm, watched and warded.
+  developer: Valheim Command Center
+  author: Valheim Command Center
+  icon: https://ccdn.thunderstore.io/assets/valheim/valheim-icon-192x192.webp
+  thumbnail: https://ccdn.thunderstore.io/assets/valheim/valheim-bg-1920x620.webp
+  title:
+    en_us: Valheim Command Center
+  category: Game
+  port_map: "8080"
+  scheme: http
+  index: /
+  tips:
+    before_install:
+      en_us: |
+        Run the host installer first over SSH:
+
+          sudo bash /DATA/AppData/valheim-command-center/deploy/install-agent.sh
+
+        Save the agent token it prints. Then install this app and open
+        http://<host-ip>:8080 to complete setup with that token.
+        Do not expose port 8080 to the internet.
+    after_install:
+      en_us: |
+        Open the dashboard, create an admin account with a strong password,
+        paste the agent token, and enable TOTP. The host agent socket is
+        mounted from /run/valheim-agent. If the dashboard shows "host agent
+        unavailable", check: sudo systemctl status valheim-agent

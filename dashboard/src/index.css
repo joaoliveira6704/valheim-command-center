@@ -1,0 +1,222 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --rune: 217 181 107;
+  --frost: 147 189 180;
+  --void: 6 9 8;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(217, 181, 107, 0.22) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(217, 181, 107, 0.18);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(217, 181, 107, 0.32);
+  background-clip: content-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  @apply bg-void text-mist font-sans antialiased;
+  background-image:
+    radial-gradient(ellipse 80% 55% at 12% -10%, rgba(38, 78, 61, 0.34), transparent 60%),
+    radial-gradient(ellipse 65% 50% at 88% 4%, rgba(93, 61, 32, 0.2), transparent 60%),
+    linear-gradient(180deg, #060908 0%, #070b09 42%, #050807 100%);
+  background-attachment: fixed;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: rgba(217, 181, 107, 0.26);
+  color: #f7efd9;
+}
+
+@layer components {
+  .glass {
+    @apply relative rounded-2xl border border-white/[0.065] bg-white/[0.028] backdrop-blur-xl;
+    box-shadow:
+      0 24px 80px -30px rgba(0, 0, 0, 0.8),
+      inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  }
+
+  .glass-strong {
+    @apply relative rounded-2xl border border-white/[0.09] bg-[#0c1411]/85 backdrop-blur-2xl;
+    box-shadow:
+      0 30px 90px -24px rgba(0, 0, 0, 0.9),
+      inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  }
+
+  .glass-hover {
+    @apply transition-all duration-300 hover:border-rune/20 hover:bg-white/[0.045];
+  }
+
+  .hairline {
+    @apply border-white/[0.065];
+  }
+
+  .label {
+    @apply text-[10px] font-semibold uppercase tracking-[0.22em] text-mist/55;
+  }
+
+  .display-title {
+    @apply font-display text-2xl font-semibold tracking-wide text-[#efe7d3];
+  }
+
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-rune/40 disabled:pointer-events-none disabled:opacity-40;
+  }
+
+  .btn-primary {
+    @apply btn border-rune/40 bg-gradient-to-b from-rune/25 to-rune/[0.08] text-gold shadow-glow-sm hover:border-rune/70 hover:from-rune/35 hover:to-rune/[0.12] active:scale-[0.985];
+  }
+
+  .btn-ghost {
+    @apply btn border-white/[0.08] bg-white/[0.025] text-mist/85 hover:border-white/[0.16] hover:bg-white/[0.055] hover:text-[#f1ead8] active:scale-[0.985];
+  }
+
+  .btn-danger {
+    @apply btn border-blood/35 bg-blood/[0.1] text-[#f0a798] hover:border-blood/60 hover:bg-blood/[0.16];
+  }
+
+  .btn-icon {
+    @apply inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.025] text-mist/70 transition hover:border-rune/25 hover:bg-white/[0.055] hover:text-gold;
+  }
+
+  .btn-tab {
+    @apply inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-medium text-mist/50 transition hover:text-mist/85;
+  }
+
+  .btn-tab-active {
+    @apply bg-rune/15 text-gold shadow-glow-sm;
+  }
+
+  .input {
+    @apply w-full rounded-xl border border-white/[0.09] bg-black/20 px-3.5 py-2.5 text-sm text-[#eee8d9] placeholder:text-mist/35 transition focus:border-rune/45 focus:bg-black/30 focus:outline-none focus:ring-2 focus:ring-rune/10;
+  }
+
+  .select {
+    @apply input appearance-none bg-[#0b1210];
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.16em];
+  }
+
+  .chip-rune {
+    @apply chip border-rune/25 bg-rune/[0.08] text-gold/90;
+  }
+
+  .chip-green {
+    @apply chip border-emerald-400/20 bg-emerald-400/[0.07] text-emerald-300/90;
+  }
+
+  .chip-red {
+    @apply chip border-blood/25 bg-blood/[0.08] text-[#e9a193];
+  }
+
+  .chip-muted {
+    @apply chip border-white/[0.08] bg-white/[0.03] text-mist/60;
+  }
+
+  .nav-item {
+    @apply relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-mist/60 transition-all duration-200 hover:bg-white/[0.045] hover:text-[#eee7d6];
+  }
+
+  .nav-item-active {
+    @apply bg-rune/[0.075] text-gold;
+  }
+
+  .nav-item-active::before {
+    content: '';
+    @apply absolute left-0 top-1/2 h-6 w-[2px] -translate-y-1/2 rounded-full bg-rune;
+    box-shadow: 0 0 14px rgba(217, 181, 107, 0.8);
+  }
+
+  .rune-divider {
+    @apply flex items-center gap-3 text-rune/35;
+  }
+
+  .rune-divider::before,
+  .rune-divider::after {
+    content: '';
+    @apply h-px flex-1 bg-gradient-to-r from-transparent via-white/[0.09] to-transparent;
+  }
+
+  .stat-value {
+    @apply font-display text-3xl font-semibold tracking-tight text-[#f2ead8];
+  }
+
+  .skeleton {
+    @apply animate-pulse rounded-lg bg-white/[0.055];
+  }
+
+  .log-line {
+    @apply whitespace-pre-wrap break-words border-l-2 border-transparent pl-3 font-mono text-[12px] leading-relaxed;
+  }
+}
+
+.noise-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.aurora-blob {
+  position: fixed;
+  pointer-events: none;
+  border-radius: 9999px;
+  filter: blur(80px);
+  will-change: transform;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.fade-mask-b {
+  mask-image: linear-gradient(to bottom, black 72%, transparent 100%);
+}
+
+.terminal-glow {
+  text-shadow: 0 0 18px rgba(147, 189, 180, 0.2);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.toast-in {
+  animation: toast-in 220ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}

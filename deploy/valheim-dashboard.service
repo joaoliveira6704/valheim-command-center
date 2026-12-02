@@ -1,0 +1,34 @@
+[Unit]
+Description=Valheim Command Center dashboard (bare Node, no Docker)
+Documentation=file:/opt/valheim-command-center/README.md
+After=network-online.target valheim-agent.service
+Wants=network-online.target valheim-agent.service
+
+[Service]
+Type=simple
+User=vcc
+Group=vcc
+# Replace CHANGE_ME with the group that owns /run/valheim-agent/agent.sock.
+# It is the group whose GID you passed as DASHBOARD_GID to install-agent.sh
+# (default: 1000).
+SupplementaryGroups=CHANGE_ME
+WorkingDirectory=/opt/valheim-command-center
+Environment=NODE_ENV=production
+Environment=PORT=8080
+Environment=APP_DIR=/opt/valheim-command-center/app
+Environment=PUBLIC_DIR=/opt/valheim-command-center/app/public
+Environment=DATA_DIR=/opt/valheim-command-center/data
+Environment=AGENT_SOCKET=/run/valheim-agent/agent.sock
+Environment=TZ=UTC
+ExecStart=/usr/bin/node /opt/valheim-command-center/app/server/server.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/valheim-command-center/data
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

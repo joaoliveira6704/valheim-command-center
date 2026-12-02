@@ -1,0 +1,23 @@
+{
+  "token": "PASTE_AGENT_TOKEN_HERE",
+  "service": "valheim.service",
+  "server_dir": "/home/valheim/server",
+  "saves_dir": "/home/valheim/saves",
+  "env_file": "/etc/valheim/server.env",
+  "start_script": "/usr/local/bin/valheim-start",
+  "steam_update_script": "/usr/local/bin/valheim-steam-update",
+  "steamcmd": "/home/valheim/steamcmd/steamcmd.sh",
+  "backup_dir": "/home/valheim/backups/dashboard",
+  "rcon_host": "127.0.0.1",
+  "rcon_port": 2460,
+  "rcon_password_file": "/etc/valheim-agent/rcon.password",
+  "webmap_host": "127.0.0.1",
+  "webmap_port": 3000,
+  "world_name": "Midgard",
+  "socket": "/run/valheim-agent/agent.sock",
+  "valheim_user": "valheim",
+  "valheim_group": "valheim",
+  "socket_group_gid": 1000,
+  "history_size": 120,
+  "log_lines": 300
+}
